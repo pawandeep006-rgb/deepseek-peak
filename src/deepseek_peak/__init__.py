@@ -1,6 +1,6 @@
-"""Peak/off-peak schedule for deepseek/deepseek-v4.1-flash-1214."""
+"""DeepSeek 4.1 1214 peak/off-peak schedule."""
 
-from .core import is_peak, parse_timestamp
+from .core import format_timestamp, is_peak, next_off_peak, next_peak, parse_timestamp
 
-__all__ = ["is_peak", "parse_timestamp"]
-__version__ = "1.0.0"
+__all__ = ["format_timestamp", "is_peak", "next_off_peak", "next_peak", "parse_timestamp"]
+__version__ = "1.1.0"

@@ -7,7 +7,7 @@ import json
 import sys
 from collections.abc import Sequence
 
-from .core import is_peak, parse_timestamp
+from .core import format_timestamp, is_peak, next_off_peak, next_peak, parse_timestamp
 from .server import create_server
 
 
@@ -24,7 +24,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ISO8601",
         help="Check a specific instant instead of now (naive timestamps are UTC).",
     )
-    check.add_argument("--json", action="store_true", help='Print {"peak": true|false}.')
+    check.add_argument(
+        "--json",
+        action="store_true",
+        help='Print {"peak", "next_off_peak", "next_peak"} with ISO-8601 UTC timestamps.',
+    )
 
     serve = subparsers.add_parser("serve", help="Run the HTTP API.")
     serve.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
@@ -61,7 +65,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     peak = is_peak(instant)
     if args.json:
-        print(json.dumps({"peak": peak}, separators=(",", ":")))
+        payload = {
+            "peak": peak,
+            "next_off_peak": format_timestamp(next_off_peak(instant)),
+            "next_peak": format_timestamp(next_peak(instant)),
+        }
+        print(json.dumps(payload, separators=(",", ":")))
     else:
         print("true" if peak else "false")
     return 0

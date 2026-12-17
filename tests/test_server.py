@@ -36,26 +36,64 @@ class PeakServerTests(unittest.TestCase):
             self.assertEqual(response.headers["Cache-Control"], "no-store")
             self.assertEqual(response.read(), b"true\n")
 
-    def test_root_off_peak_plain_text(self) -> None:
+    def test_root_off_peak_html_page(self) -> None:
         with urlopen(self.url("/?at=2026-12-18T04:00:00Z")) as response:
             self.assertEqual(response.status, 200)
-            self.assertEqual(response.read(), b"false\n")
+            self.assertEqual(response.headers["Content-Type"], "text/html; charset=utf-8")
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            page = response.read().decode("utf-8")
+            self.assertIn("OFF-PEAK", page)
+            self.assertIn("Next off-peak starts", page)
+            self.assertIn("Next peak starts", page)
+            self.assertIn("2026-12-18T10:00:00Z", page)
+            self.assertIn("2026-12-18 10:00 UTC", page)
+            self.assertIn("2026-12-18 15:30 IST", page)
+            self.assertIn("2026-12-18T06:00:00Z", page)
+            self.assertIn("2026-12-18 06:00 UTC", page)
+            self.assertIn("2026-12-18 11:30 IST", page)
+
+    def test_root_peak_html_page(self) -> None:
+        with urlopen(self.url("/?at=2026-12-18T02:00:00Z")) as response:
+            self.assertEqual(response.status, 200)
+            page = response.read().decode("utf-8")
+            self.assertIn("PEAK", page)
+            self.assertIn("2026-12-18 04:00 UTC", page)
+            self.assertIn("2026-12-18 09:30 IST", page)
+            self.assertIn("2026-12-18 06:00 UTC", page)
+            self.assertIn("2026-12-18 11:30 IST", page)
 
     def test_holiday_via_api(self) -> None:
         with urlopen(self.url("/api/peak?at=2026-10-01T02:00:00Z")) as response:
-            self.assertEqual(json.loads(response.read()), {"peak": False})
+            self.assertEqual(
+                json.loads(response.read()),
+                {
+                    "peak": False,
+                    "next_off_peak": "2026-10-08T04:00:00Z",
+                    "next_peak": "2026-10-08T01:00:00Z",
+                },
+            )
 
     def test_api_json_true(self) -> None:
         with urlopen(self.url("/api/peak?at=2026-12-18T06:30:00Z")) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers["Content-Type"], "application/json; charset=utf-8")
-            self.assertEqual(json.loads(response.read()), {"peak": True})
+            self.assertEqual(
+                json.loads(response.read()),
+                {
+                    "peak": True,
+                    "next_off_peak": "2026-12-18T10:00:00Z",
+                    "next_peak": "2026-12-21T01:00:00Z",
+                },
+            )
 
-    def test_api_without_at_returns_bool(self) -> None:
+    def test_api_without_at_returns_status_and_next_off_peak(self) -> None:
         with urlopen(self.url("/api/peak")) as response:
             payload = json.loads(response.read())
-            self.assertEqual(set(payload), {"peak"})
+            self.assertEqual(set(payload), {"peak", "next_off_peak", "next_peak"})
             self.assertIsInstance(payload["peak"], bool)
+            pattern = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$"
+            self.assertRegex(payload["next_off_peak"], pattern)
+            self.assertRegex(payload["next_peak"], pattern)
 
     def test_head(self) -> None:
         request = Request(self.url("/peak?at=2026-12-18T02:00:00Z"), method="HEAD")

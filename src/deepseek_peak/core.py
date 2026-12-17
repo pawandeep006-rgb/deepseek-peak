@@ -107,6 +107,13 @@ def parse_timestamp(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
+def _to_utc(at: datetime | None = None) -> datetime:
+    now = datetime.now(UTC) if at is None else at
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    return now.astimezone(UTC)
+
+
 def is_peak(at: datetime | None = None) -> bool:
     """Return True when the given instant is in a DeepSeek peak window.
 
@@ -115,10 +122,7 @@ def is_peak(at: datetime | None = None) -> bool:
     (UTC+8). A naive datetime is treated as UTC.
     """
 
-    now = datetime.now(UTC) if at is None else at
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=UTC)
-    now = now.astimezone(UTC)
+    now = _to_utc(at)
 
     if now.astimezone(CHINA_STANDARD_TIME).date().isoformat() in HOLIDAY_DATES:
         return False
@@ -127,3 +131,49 @@ def is_peak(at: datetime | None = None) -> bool:
 
     minutes = now.hour * 60 + now.minute
     return any(start <= minutes < end for start, end in PEAK_WINDOWS_MINUTES)
+
+
+def _next_transition(at: datetime | None, *, want_peak: bool) -> datetime:
+    now = _to_utc(at)
+    # Peak windows start and end on whole minutes; advance to the first one.
+    cursor = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+
+    if is_peak(now) != want_peak:
+        while is_peak(cursor) != want_peak:
+            cursor += timedelta(minutes=1)
+        return cursor
+
+    while is_peak(cursor) == want_peak:
+        cursor += timedelta(minutes=1)
+    while is_peak(cursor) != want_peak:
+        cursor += timedelta(minutes=1)
+    return cursor
+
+
+def next_off_peak(at: datetime | None = None) -> datetime:
+    """Return the next instant after *at* when off-peak hours begin.
+
+    If *at* is inside a peak window, this is the end of that window. If *at*
+    is already off-peak, this is the start of the following off-peak period
+    (after the next peak window). The result is an aware UTC datetime aligned
+    to a minute boundary.
+    """
+
+    return _next_transition(at, want_peak=False)
+
+
+def next_peak(at: datetime | None = None) -> datetime:
+    """Return the next instant after *at* when peak hours begin.
+
+    If *at* is already off-peak, this is the start of the next peak window.
+    If *at* is inside a peak window, this is the start of the following peak
+    window. The result is an aware UTC datetime aligned to a minute boundary.
+    """
+
+    return _next_transition(at, want_peak=True)
+
+
+def format_timestamp(value: datetime) -> str:
+    """Format an aware datetime as ISO-8601 UTC with a trailing Z."""
+
+    return _to_utc(value).isoformat(timespec="seconds").replace("+00:00", "Z")
